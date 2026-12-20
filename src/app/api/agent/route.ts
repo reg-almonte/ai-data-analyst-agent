@@ -147,6 +147,57 @@ function parseAgentJson(raw: string): AgentAction {
   throw new Error("Agent returned an unexpected JSON action shape.");
 }
 
+const GROQ_PREFERRED_MODELS = [
+  "openai/gpt-oss-120b",
+  "openai/gpt-oss-20b",
+  "llama-3.1-8b-instant",
+];
+
+const GROQ_EXCLUDED_PATTERN =
+  /whisper|guard|safeguard|tts|playai|orpheus|embed|rerank|compound/i;
+
+let cachedGroqModel: { id: string; expiresAt: number } | null = null;
+
+async function resolveGroqModel(apiKey: string): Promise<string> {
+  const configured = process.env.GROQ_MODEL?.trim();
+  if (configured) return configured;
+
+  if (cachedGroqModel && Date.now() < cachedGroqModel.expiresAt) {
+    return cachedGroqModel.id;
+  }
+
+  try {
+    const res = await fetch("https://api.groq.com/openai/v1/models", {
+      headers: { Authorization: `Bearer ${apiKey}` },
+    });
+    if (res.ok) {
+      const data = await res.json();
+      const ids: string[] = Array.isArray(data?.data)
+        ? data.data
+            .map((m: { id?: string }) => m.id)
+            .filter(
+              (id: unknown): id is string =>
+                typeof id === "string" && !GROQ_EXCLUDED_PATTERN.test(id)
+            )
+        : [];
+
+      const picked =
+        GROQ_PREFERRED_MODELS.find((m) => ids.includes(m)) ??
+        ids.find((id) => /gpt-oss|qwen|llama/i.test(id)) ??
+        ids[0];
+
+      if (picked) {
+        cachedGroqModel = { id: picked, expiresAt: Date.now() + 3600_000 };
+        return picked;
+      }
+    }
+  } catch {
+    // Fall back to current free-tier default below
+  }
+
+  return GROQ_PREFERRED_MODELS[0];
+}
+
 async function callGroq(
   apiKey: string,
   model: string,
@@ -172,6 +223,7 @@ async function callGroq(
 
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
+    if (res.status === 404) cachedGroqModel = null;
     const errMsg =
       data?.error?.message ||
       (res.status === 429
@@ -265,8 +317,7 @@ export async function POST(req: Request) {
     let outputTokens = 300;
 
     if (provider === "groq") {
-      const groqModel =
-        process.env.GROQ_MODEL?.trim() || "llama-3.3-70b-versatile";
+      const groqModel = await resolveGroqModel(apiKey);
       const groqRes = await callGroq(apiKey, groqModel, systemPrompt, userPrompt);
       text = groqRes.text;
       inputTokens = groqRes.inputTokens;

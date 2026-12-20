@@ -45,7 +45,7 @@ Open [http://localhost:3000](http://localhost:3000).
 | Variable | Required | Default | Description |
 | :--- | :--- | :--- | :--- |
 | `GROQ_API_KEY` | Optional | — | Hosted Groq free-tier API key (takes priority over Gemini when set). |
-| `GROQ_MODEL` | Optional | `llama-3.3-70b-versatile` | Groq model ID. |
+| `GROQ_MODEL` | Optional | Auto (`openai/gpt-oss-120b`) | Override Groq model ID (auto-discovers active chat models from `/openai/v1/models` when omitted). |
 | `GEMINI_API_KEY` | Optional | — | Hosted Gemini Flash API key (fallback when `GROQ_API_KEY` is unset; if neither is set, app starts in BYOK-only mode). |
 | `GEMINI_MODEL` | Optional | `gemini-2.0-flash` | Gemini Flash model ID. |
 | `DAILY_IP_REQUEST_LIMIT` | Optional | `25` | Max hosted demo requests per IP per UTC day. |
