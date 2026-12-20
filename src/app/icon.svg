@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" fill="none">
+  <defs>
+    <linearGradient id="barGrad" x1="6" y1="26" x2="26" y2="7" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#3b82f6" />
+      <stop offset="100%" stop-color="#38bdf8" />
+    </linearGradient>
+  </defs>
+  <rect width="32" height="32" rx="7" fill="#0f172a" />
+  <rect x="0.75" y="0.75" width="30.5" height="30.5" rx="6.25" stroke="#1e293b" stroke-width="1.5" />
+  <!-- Three ascending vertical bars -->
+  <rect x="6" y="18" width="5" height="8" rx="1.5" fill="url(#barGrad)" opacity="0.75" />
+  <rect x="13.5" y="13" width="5" height="13" rx="1.5" fill="url(#barGrad)" opacity="0.9" />
+  <rect x="21" y="7" width="5" height="19" rx="1.5" fill="url(#barGrad)" />
+  <!-- Four-point AI sparkle in top-left empty space -->
+  <path
+    d="M9.5 4.8 Q9.8 8.7 13.7 9 Q9.8 9.3 9.5 13.2 Q9.2 9.3 5.3 9 Q9.2 8.7 9.5 4.8 Z"
+    fill="#f8fafc"
+  />
+</svg>
