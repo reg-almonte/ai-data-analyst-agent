@@ -67,6 +67,7 @@ export interface BudgetStatus {
   remainingRequests: number;
   byokOnly: boolean;
   hasHostedKey: boolean;
+  hostedProvider?: "groq" | "gemini" | null;
 }
 
 export type AgentAction =

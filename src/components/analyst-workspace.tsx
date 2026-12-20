@@ -247,7 +247,7 @@ export function AnalystWorkspace() {
             variant="outline"
             onClick={() => setByokOpen(true)}
           >
-            Add Gemini API Key
+            Add Groq / Gemini Key
           </Button>
         </div>
       )}

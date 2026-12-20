@@ -4,6 +4,7 @@ import { z } from "zod";
 import {
   checkHostedQuota,
   getBudgetStatus,
+  getHostedProvider,
   recordHostedUsage,
 } from "@/lib/budget-guard";
 import type { AgentAction, ChartSpec } from "@/lib/types";
@@ -146,6 +147,49 @@ function parseAgentJson(raw: string): AgentAction {
   throw new Error("Agent returned an unexpected JSON action shape.");
 }
 
+async function callGroq(
+  apiKey: string,
+  model: string,
+  systemPrompt: string,
+  userPrompt: string
+): Promise<{ text: string; inputTokens: number; outputTokens: number }> {
+  const res = await fetch("https://api.groq.com/openai/v1/chat/completions", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${apiKey}`,
+    },
+    body: JSON.stringify({
+      model,
+      temperature: 0.1,
+      response_format: { type: "json_object" },
+      messages: [
+        { role: "system", content: systemPrompt },
+        { role: "user", content: userPrompt },
+      ],
+    }),
+  });
+
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    const errMsg =
+      data?.error?.message ||
+      (res.status === 429
+        ? "Groq free-tier rate limit reached. Wait a moment or add your own API key in Settings."
+        : `Groq API error (${res.status}).`);
+    throw new Error(errMsg);
+  }
+
+  const text = data?.choices?.[0]?.message?.content;
+  if (!text) throw new Error("Groq returned an empty response.");
+
+  return {
+    text,
+    inputTokens: data?.usage?.prompt_tokens ?? 0,
+    outputTokens: data?.usage?.completion_tokens ?? 0,
+  };
+}
+
 export async function GET(req: Request) {
   const ip = getClientIp(req);
   return NextResponse.json(getBudgetStatus(ip));
@@ -178,10 +222,17 @@ export async function POST(req: Request) {
       }
     }
 
+    const provider: "groq" | "gemini" = usingByok
+      ? byokApiKey!.startsWith("gsk_")
+        ? "groq"
+        : "gemini"
+      : getHostedProvider()!;
+
     const apiKey = usingByok
       ? byokApiKey!
+      : provider === "groq"
+      ? process.env.GROQ_API_KEY!.trim()
       : process.env.GEMINI_API_KEY!.trim();
-    const model = process.env.GEMINI_MODEL?.trim() || "gemini-2.0-flash";
 
     const schemaSummary = schema
       .map(
@@ -204,36 +255,44 @@ export async function POST(req: Request) {
             )
             .join("\n\n");
 
-    const ai = new GoogleGenAI({ apiKey });
-    const response = await ai.models.generateContent({
-      model,
-      contents: `User question: ${question}\n\nExecution history (current step ${
-        stepIndex + 1
-      }/${MAX_STEPS}):\n${historyText}`,
-      config: {
-        systemInstruction: buildSystemPrompt(
-          sourceMode,
-          stepIndex,
-          schemaSummary
-        ),
-        responseMimeType: "application/json",
-        temperature: 0.1,
-      },
-    });
+    const systemPrompt = buildSystemPrompt(sourceMode, stepIndex, schemaSummary);
+    const userPrompt = `User question: ${question}\n\nExecution history (current step ${
+      stepIndex + 1
+    }/${MAX_STEPS}):\n${historyText}`;
 
-    if (!usingByok) {
-      const usage = response.usageMetadata;
-      recordHostedUsage(
-        ip,
-        usage?.promptTokenCount ?? 800,
-        usage?.candidatesTokenCount ?? 300,
-        stepIndex === 0
-      );
+    let text: string;
+    let inputTokens = 800;
+    let outputTokens = 300;
+
+    if (provider === "groq") {
+      const groqModel =
+        process.env.GROQ_MODEL?.trim() || "llama-3.3-70b-versatile";
+      const groqRes = await callGroq(apiKey, groqModel, systemPrompt, userPrompt);
+      text = groqRes.text;
+      inputTokens = groqRes.inputTokens;
+      outputTokens = groqRes.outputTokens;
+    } else {
+      const geminiModel = process.env.GEMINI_MODEL?.trim() || "gemini-2.0-flash";
+      const ai = new GoogleGenAI({ apiKey });
+      const response = await ai.models.generateContent({
+        model: geminiModel,
+        contents: userPrompt,
+        config: {
+          systemInstruction: systemPrompt,
+          responseMimeType: "application/json",
+          temperature: 0.1,
+        },
+      });
+      if (!response.text) {
+        throw new Error("Gemini returned an empty response.");
+      }
+      text = response.text;
+      inputTokens = response.usageMetadata?.promptTokenCount ?? 800;
+      outputTokens = response.usageMetadata?.candidatesTokenCount ?? 300;
     }
 
-    const text = response.text;
-    if (!text) {
-      throw new Error("Gemini returned an empty response.");
+    if (!usingByok) {
+      recordHostedUsage(ip, inputTokens, outputTokens, stepIndex === 0, provider);
     }
 
     const decision = parseAgentJson(text);

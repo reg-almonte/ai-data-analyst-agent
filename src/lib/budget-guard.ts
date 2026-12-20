@@ -51,14 +51,22 @@ function getBudgetLimitUsd(): number {
   return Number.isFinite(parsed) && parsed > 0 ? parsed : 9.0;
 }
 
+export function getHostedProvider(): "groq" | "gemini" | null {
+  if (process.env.GROQ_API_KEY?.trim()) return "groq";
+  if (process.env.GEMINI_API_KEY?.trim()) return "gemini";
+  return null;
+}
+
 export function getBudgetStatus(ip: string): BudgetStatus {
   rollWindowsIfNeeded();
   const dailyLimit = getDailyLimit();
   const limitUsd = getBudgetLimitUsd();
-  const hasHostedKey = Boolean(process.env.GEMINI_API_KEY?.trim());
+  const hostedProvider = getHostedProvider();
+  const hasHostedKey = Boolean(hostedProvider);
   const usedCount = state.ipCounts.get(ip) ?? 0;
   const remainingRequests = Math.max(0, dailyLimit - usedCount);
-  const byokOnly = !hasHostedKey || state.usedUsd >= limitUsd;
+  const byokOnly =
+    !hasHostedKey || (hostedProvider === "gemini" && state.usedUsd >= limitUsd);
 
   return {
     usedUsd: Number(state.usedUsd.toFixed(4)),
@@ -67,6 +75,7 @@ export function getBudgetStatus(ip: string): BudgetStatus {
     remainingRequests,
     byokOnly,
     hasHostedKey,
+    hostedProvider,
   };
 }
 
@@ -81,7 +90,7 @@ export function checkHostedQuota(ip: string): {
       allowed: false,
       statusCode: 402,
       error:
-        "Hosted demo key is not configured. Please add your own Gemini API key (BYOK) in Settings.",
+        "No hosted API key is configured. Please add your own Groq (gsk_...) or Gemini (AIza...) API key in Settings.",
     };
   }
   if (status.byokOnly) {
@@ -95,7 +104,7 @@ export function checkHostedQuota(ip: string): {
     return {
       allowed: false,
       statusCode: 429,
-      error: `Daily demo limit (${status.dailyLimit} requests/day) reached for your IP. Add your own Gemini API key (BYOK) in Settings for unlimited use.`,
+      error: `Daily demo limit (${status.dailyLimit} requests/day) reached for your IP. Add your own Groq or Gemini API key (BYOK) in Settings for unlimited use.`,
     };
   }
   return { allowed: true };
@@ -105,12 +114,14 @@ export function recordHostedUsage(
   ip: string,
   inputTokens: number,
   outputTokens: number,
-  countRequest: boolean
+  countRequest: boolean,
+  provider: "groq" | "gemini" = "gemini"
 ): void {
   rollWindowsIfNeeded();
   if (countRequest) {
     state.ipCounts.set(ip, (state.ipCounts.get(ip) ?? 0) + 1);
   }
+  if (provider === "groq") return; // Groq free tier ($0/token)
   const cost =
     (Math.max(0, inputTokens) / 1_000_000) * INPUT_COST_PER_M +
     (Math.max(0, outputTokens) / 1_000_000) * OUTPUT_COST_PER_M;

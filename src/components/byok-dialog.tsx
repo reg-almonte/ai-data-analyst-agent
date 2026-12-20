@@ -45,22 +45,34 @@ export function ByokDialog({
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <KeyRound className="h-4 w-4 text-primary" aria-hidden="true" />
-            Gemini API Key (BYOK) & Demo Budget
+            API Key (BYOK) & Demo Budget
           </DialogTitle>
           <DialogDescription>
-            Your key stays in browser session memory only and is never stored on
-            the server.
+            Paste a Groq (gsk_...) or Gemini (AIza...) API key. It stays in
+            browser session memory only and is never stored on the server.
           </DialogDescription>
         </DialogHeader>
 
         {budget && (
           <div className="mb-4 space-y-1.5 rounded-md border bg-secondary/40 p-3 text-xs">
             <div className="flex justify-between">
-              <span className="text-muted-foreground">Hosted monthly meter</span>
+              <span className="text-muted-foreground">Hosted provider</span>
               <span className="font-mono font-medium">
-                ${budget.usedUsd.toFixed(4)} / ${budget.limitUsd.toFixed(2)}
+                {budget.hostedProvider === "groq"
+                  ? "Groq (Free Tier)"
+                  : budget.hostedProvider === "gemini"
+                  ? "Gemini Flash"
+                  : "None (BYOK only)"}
               </span>
             </div>
+            {budget.hostedProvider === "gemini" && (
+              <div className="flex justify-between">
+                <span className="text-muted-foreground">Hosted monthly meter</span>
+                <span className="font-mono font-medium">
+                  ${budget.usedUsd.toFixed(4)} / ${budget.limitUsd.toFixed(2)}
+                </span>
+              </div>
+            )}
             <div className="flex justify-between">
               <span className="text-muted-foreground">
                 Remaining demo requests today
@@ -75,14 +87,14 @@ export function ByokDialog({
         <form onSubmit={handleSave} className="space-y-4">
           <div className="space-y-1.5">
             <label htmlFor="byok-key" className="text-xs font-medium">
-              Personal Gemini API Key (optional)
+              Personal Groq or Gemini API Key (optional)
             </label>
             <input
               id="byok-key"
               type="password"
               value={draft}
               onChange={(e) => setDraft(e.target.value)}
-              placeholder="AIza..."
+              placeholder="gsk_... (Groq) or AIza... (Gemini)"
               className="w-full rounded-md border bg-background px-3 py-2 font-mono text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             />
             <p className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
