@@ -3,7 +3,7 @@
 An interactive, portfolio-ready AI Data Analyst web app that lets you upload CSVs, explore curated sample datasets, or connect a read-only PostgreSQL database, ask questions in plain English, and get verified SQL queries, Python statistical analysis, and interactive charts.
 
 - **Repository:** https://github.com/reg-almonte/ai-data-analyst-agent
-- **Live Demo:** _Deploying to Vercel Hobby..._
+- **Live Demo:** https://ai-data-analyst-agent-opal.vercel.app
 - **Portfolio Hub:** https://reg-almonte.github.io/
 
 ---
